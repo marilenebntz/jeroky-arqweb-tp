@@ -151,3 +151,32 @@ El SHA256 comprueba integridad, no autoría. El paquete debe proceder de la Mac
 confiable y transferirse a la VM propia por SSH. No enviarlo a terceros ni al chat.
 El código privado queda únicamente en las carpetas ignoradas `.runtime` del destino.
 La recuperación de la cuenta GitHub y su segundo factor se gestiona aparte.
+
+## Frontend tras reiniciar la VM y acceso por arqui.local
+
+El perfil VM establece `restart: unless-stopped` para el frontend. Se observó una
+salida 255 sin causa explícita en sus últimos logs; no se atribuye a falta de RAM
+sin comprobar OOMKilled y estado. La política facilita el arranque tras reiniciar
+Docker/Ubuntu, pero una detención manual sigue siendo respetada.
+
+La configuración Next.js de este perfil se monta desde `frontend.next.config.ts`
+como archivo de solo lectura. Conserva output y rewrites y añade únicamente
+`allowedDevOrigins: ['arqui.local']`, que permite al servidor de desarrollo atender
+recursos dev desde ese hostname. No se usan comodines, ni se cambian CORS de las
+APIs o los fuentes del repositorio Jeroky; el TP1 no usa este montaje.
+
+Tras actualizar el repositorio, desde Ubuntu:
+
+```bash
+docker inspect --format 'Estado={{.State.Status}} Salida={{.State.ExitCode}} OOM={{.State.OOMKilled}} Error={{.State.Error}}' cna-arqui-frontend-1
+docker compose -p cna-arqui --env-file cna/infra/aislado/.env.local \
+  -f cna/infra/aislado/compose.yml -f cna/deploy/vm/compose.vm.yml \
+  up -d --no-deps frontend
+docker logs --tail=30 cna-arqui-frontend-1
+```
+
+No requiere reconstruir la imagen por este ajuste. La nueva configuración se
+aplica al recrear solo frontend; los datos y servicios restantes no se sustituyen.
+Revisar `/login` y el estado real después de aplicar; el perfil sigue en modo
+desarrollo y no equivale a un despliegue de producción.
+Referencia: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins

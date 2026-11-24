@@ -10,6 +10,9 @@ services:
       NODE_OPTIONS: --max-old-space-size=448
       CORS_ORIGINS: http://localhost:3100,http://127.0.0.1:3100,https://arqui.local
   frontend:
+    restart: unless-stopped
+    volumes:
+      - ../../deploy/vm/frontend.next.config.ts:/app/next.config.ts:ro
     mem_limit: 768m
     cpus: 1.0
     environment:
