@@ -180,3 +180,35 @@ aplica al recrear solo frontend; los datos y servicios restantes no se sustituye
 Revisar `/login` y el estado real después de aplicar; el perfil sigue en modo
 desarrollo y no equivale a un despliegue de producción.
 Referencia: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+
+## WebSocket de Next.js detrás del gateway
+
+El Nginx del host usa HTTP/1.1 hacia los upstreams y reenvía `Upgrade` y
+`Connection` mediante el map propio `arqui_connection_upgrade`. Esto permite el
+handshake WebSocket de `/_next/webpack-hmr` cuando el cliente solicita Upgrade;
+las peticiones normales mantienen Connection close. Esta configuración complementa
+`allowedDevOrigins` del frontend. Los errores WebSocket no prueban por sí solos
+que sean la única causa de un formulario que permanezca cargando.
+
+Para aplicar una versión nueva del sitio existente en Ubuntu:
+
+```bash
+sudo bash cna/deploy/vm/instalar-sitio.sh --actualizar
+```
+
+Solo actualiza el archivo del sitio `arqui`. Conserva un respaldo con fecha y PID,
+valida toda la configuración con `nginx -t` y recarga Nginx. Si falla la validación,
+restaura el archivo anterior sin recargar. Si falla la recarga, restaura el anterior
+y vuelve a intentar cargarlo tras validarlo. No modifica el sitio jeroky del TP1.
+Sin `--actualizar`, una configuración existente diferente sigue siendo rechazada.
+
+Se probaron localmente, con comandos nginx/systemctl simulados, cinco caminos:
+rechazo sin flag, actualización con respaldo, restauración ante fallo de nginx -t,
+restauración ante fallo de recarga y retirada de un sitio nuevo inválido. Esto no
+sustituye la validación real y la comprobación del handshake/página en Ubuntu.
+
+Si HTTPS abre pero WebSocket sigue fallando, revisar el estado HTTP del handshake
+y el error de certificado en el navegador; no desactivar TLS ni la verificación
+del certificado para ocultarlo. La confianza explícita en el certificado local
+se gestiona por el usuario, conservando su verificación previa.
+Referencia: https://nginx.org/en/docs/http/websocket.html
