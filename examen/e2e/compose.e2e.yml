@@ -1,0 +1,87 @@
+# Entorno del CI para la Variante A. No depende de la VM ni de secretos:
+# usa credenciales de prueba y un monolito simulado.
+name: examen-a
+
+x-broker: &broker-access
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_DEFAULT_USER: examen
+  RABBITMQ_DEFAULT_PASS: examen-ci
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: examen-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: examen
+      RABBITMQ_DEFAULT_PASS: examen-ci
+    volumes:
+      - ../../cna/infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  monolito:
+    image: node:22-alpine
+    command: [node, /stub/monolito.cjs]
+    environment:
+      STUB_EMAIL: admin@arqui.local
+      STUB_PASSWORD: clave-de-prueba
+    volumes:
+      - ../stubs:/stub:ro
+    ports:
+      - '127.0.0.1:3001:3001'
+
+  bridge:
+    build: ../../cna/services/event-bridge
+    restart: unless-stopped
+    environment:
+      <<: *broker-access
+      JEROKY_BASE_URL: http://monolito:3001
+      JEROKY_EMAIL: admin@arqui.local
+      JEROKY_PASSWORD: clave-de-prueba
+      POLL_INTERVAL_MS: '250'
+    volumes:
+      - ../../cna/contracts:/contracts:ro
+      - bridge_data:/data
+    ports:
+      - '127.0.0.1:3105:3000'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      monolito:
+        condition: service_started
+
+  search:
+    build: ../../cna/services/search-svc
+    restart: unless-stopped
+    environment:
+      <<: *broker-access
+      EVENT_STORE_URL: http://bridge:3000
+      REBUILD_PAGE_SIZE: ${REBUILD_PAGE_SIZE:-10}
+      REBUILD_PAGE_DELAY_MS: ${REBUILD_PAGE_DELAY_MS:-250}
+    volumes:
+      - ../../cna/contracts:/contracts:ro
+      - search_data:/data
+    ports:
+      - '127.0.0.1:3103:3000'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    volumes:
+      - ../../cna/deploy/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../../cna/deploy/gateway/certs:/etc/nginx/certs:ro
+    ports:
+      - '127.0.0.1:3443:8443'
+    depends_on:
+      - bridge
+      - search
+
+volumes:
+  bridge_data:
+  search_data:
