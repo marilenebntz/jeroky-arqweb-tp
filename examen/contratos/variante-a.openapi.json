@@ -1,0 +1,164 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Jeroky Cloud Native - Variante A: event store y reconstrucción del índice",
+    "version": "1.0.0",
+    "description": "Rutas nuevas expuestas por el gateway Nginx con TLS. /v2/events la atiende event-bridge (event store append-only); /v2/admin/search/* la atiende search-svc. Cambia además /v2/search: durante una reconstrucción con índice incompleto responde 503 con Retry-After."
+  },
+  "servers": [
+    { "url": "https://arqui.local", "description": "Gateway de la VM" },
+    { "url": "https://localhost:3443", "description": "Gateway del laboratorio y del CI" }
+  ],
+  "paths": {
+    "/v2/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "Lee el event store en orden de seq, paginado",
+        "parameters": [
+          { "name": "after_seq", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 }, "description": "Devuelve eventos con seq mayor a este valor." },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Página de eventos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventPage" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/v2/admin/search/rebuild": {
+      "post": {
+        "operationId": "startRebuild",
+        "summary": "Inicia una reconstrucción asíncrona del índice desde el event store",
+        "description": "Si ya hay una reconstrucción en curso, devuelve esa misma (una sola a la vez).",
+        "responses": {
+          "202": {
+            "description": "Reconstrucción aceptada",
+            "headers": { "Location": { "schema": { "type": "string" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RebuildAccepted" } } }
+          },
+          "405": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/v2/admin/search/rebuild/{rebuild_id}": {
+      "get": {
+        "operationId": "getRebuild",
+        "summary": "Estado de una reconstrucción",
+        "parameters": [ { "name": "rebuild_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": {
+          "200": { "description": "Estado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rebuild" } } } },
+          "404": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/v2/admin/search/digest": {
+      "get": {
+        "operationId": "getDigest",
+        "summary": "SHA-256 del índice ordenado por (entity_type, entity_id)",
+        "description": "Cada documento aporta la línea entity_type TAB entity_id TAB payload_json LF.",
+        "responses": {
+          "200": { "description": "Digest", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Digest" } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/v2/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "Búsqueda (TP II). Cambio: 503 con Retry-After si el índice se está reconstruyendo y no está completo",
+        "responses": {
+          "200": { "description": "Resultados del índice vigente (nunca uno a medias)" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unavailable": {
+        "description": "Servicio no disponible o índice en reconstrucción",
+        "headers": { "Retry-After": { "schema": { "type": "integer" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" }, "request_id": { "type": "string" }, "rebuild_id": { "type": "string" } }
+      },
+      "Envelope": {
+        "type": "object",
+        "description": "Sobre de cna/contracts/event-envelope.schema.json, sin cambios.",
+        "required": ["event_id", "type", "version", "occurred_at", "producer", "request_id", "payload"],
+        "properties": {
+          "event_id": { "type": "string" },
+          "type": { "type": "string" },
+          "version": { "type": "integer" },
+          "occurred_at": { "type": "string" },
+          "producer": { "type": "string" },
+          "request_id": { "type": "string" },
+          "payload": { "type": "object" }
+        }
+      },
+      "StoredEvent": {
+        "type": "object",
+        "required": ["seq", "event"],
+        "properties": { "seq": { "type": "integer", "minimum": 1 }, "event": { "$ref": "#/components/schemas/Envelope" } }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": ["after_seq", "limit", "items", "next_after_seq", "last_seq", "has_more"],
+        "properties": {
+          "after_seq": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/StoredEvent" } },
+          "next_after_seq": { "type": "integer", "description": "Valor para after_seq en la página siguiente." },
+          "last_seq": { "type": "integer", "description": "Última seq guardada al momento de la consulta." },
+          "has_more": { "type": "boolean" }
+        }
+      },
+      "RebuildAccepted": {
+        "type": "object",
+        "required": ["rebuild_id", "status", "status_url"],
+        "properties": {
+          "rebuild_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["running", "done", "failed"] },
+          "status_url": { "type": "string" }
+        }
+      },
+      "Rebuild": {
+        "type": "object",
+        "required": ["rebuild_id", "status", "requested_at", "checkpoint_seq", "events_applied", "events_skipped", "resumes", "duration_seconds"],
+        "properties": {
+          "rebuild_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["running", "done", "failed"] },
+          "requested_at": { "type": "string" },
+          "finished_at": { "type": ["string", "null"] },
+          "checkpoint_seq": { "type": "integer", "description": "Última seq aplicada a la proyección nueva (punto de control)." },
+          "events_applied": { "type": "integer" },
+          "events_skipped": { "type": "integer", "description": "Duplicados, atrasados o tipos que no indexa search-svc." },
+          "resumes": { "type": "integer", "description": "Veces que se retomó tras un reinicio de search-svc." },
+          "duration_seconds": { "type": ["number", "null"] },
+          "error": { "type": ["string", "null"] }
+        }
+      },
+      "Digest": {
+        "type": "object",
+        "required": ["algorithm", "digest", "documents", "last_applied_seq", "index_valid", "rebuild_running"],
+        "properties": {
+          "algorithm": { "type": "string", "enum": ["sha256"] },
+          "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "documents": { "type": "integer" },
+          "last_applied_seq": { "type": "integer" },
+          "index_valid": { "type": "boolean" },
+          "rebuild_running": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

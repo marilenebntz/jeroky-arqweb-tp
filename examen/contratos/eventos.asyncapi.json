@@ -1,0 +1,42 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Jeroky Cloud Native - eventos de entidades (cambio de la Variante A)",
+    "version": "1.1.0",
+    "description": "Igual que cna/contracts/search.asyncapi.json, con una cabecera AMQP nueva: x-event-seq lleva la seq que el event store del event-bridge asignó al sobre. El sobre no cambia, así audit-svc sigue validándolo sin modificaciones."
+  },
+  "channels": {
+    "jerokyEvents": {
+      "address": "jeroky.events",
+      "messages": {
+        "entityUpdated": { "$ref": "#/components/messages/EntityEvent" },
+        "entityDeleted": { "$ref": "#/components/messages/EntityEvent" }
+      }
+    }
+  },
+  "operations": {
+    "publishEntityEvent": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/jerokyEvents" },
+      "summary": "event-bridge publica cada sobre después de guardarlo en el event store"
+    }
+  },
+  "components": {
+    "messages": {
+      "EntityEvent": {
+        "contentType": "application/json",
+        "headers": {
+          "type": "object",
+          "properties": {
+            "x-event-seq": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Secuencia del event store. search-svc guarda la última por entidad y descarta duplicados y eventos atrasados. Ausente solo en mensajes publicados antes de esta versión."
+            }
+          }
+        },
+        "payload": { "$ref": "../../cna/contracts/event-envelope.schema.json" }
+      }
+    }
+  }
+}
