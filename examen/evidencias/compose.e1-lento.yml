@@ -1,0 +1,8 @@
+# Solo para el escenario de falla del E1: hace la reconstrucción más lenta
+# (páginas de 10 eventos y una pausa de 400 ms) para poder reiniciar
+# search-svc a mitad de camino. Se combina con compose.yml y compose.vm.yml.
+services:
+  search:
+    environment:
+      REBUILD_PAGE_SIZE: '10'
+      REBUILD_PAGE_DELAY_MS: '400'

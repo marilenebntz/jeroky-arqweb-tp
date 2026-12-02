@@ -1,0 +1,60 @@
+%% Variante A - Reconstrucción del índice con un evento nuevo que llega en medio
+%% y camino de error (reinicio de search-svc y event store no disponible).
+sequenceDiagram
+    autonumber
+    actor Admin as Operador
+    participant GW as Gateway Nginx (TLS)
+    participant S as search-svc
+    participant DB as SQLite search_data<br/>(live + shadow)
+    participant B as event-bridge<br/>(event store)
+    participant MQ as RabbitMQ
+    actor U as Usuario
+
+    Admin->>GW: POST /v2/admin/search/rebuild
+    GW->>S: POST /v2/admin/search/rebuild
+    S->>DB: INSERT rebuilds(status=running, checkpoint_seq=0), vaciar shadow
+    S-->>GW: 202 {rebuild_id}
+    GW-->>Admin: 202 {rebuild_id, status_url}
+
+    loop Página por página
+        S->>B: GET /v2/events?after_seq=checkpoint&limit=100
+        B-->>S: 200 {items[seq...], last_seq}
+        S->>DB: TX: aplicar a shadow + checkpoint_seq = última seq
+    end
+
+    Note over B,MQ: Llega una edición nueva en medio
+    B->>B: TX: event_log seq=N+1 + outbox
+    B->>MQ: publish (x-event-seq=N+1)
+    MQ->>S: entrega
+    S->>DB: TX live: seq N+1 > última de la entidad -> aplicar
+
+    U->>GW: GET /v2/search?q=...
+    GW->>S: GET /v2/search
+    alt índice vigente completo
+        S-->>U: 200 con el índice anterior (nunca la shadow)
+    else índice incompleto (volumen perdido)
+        S-->>U: 503 {error} Retry-After: 5
+    end
+
+    rect rgb(255, 235, 235)
+    Note over S: Camino de error 1: search-svc se reinicia a mitad
+    S--xS: SIGKILL / reinicio del contenedor
+    S->>DB: al arrancar: rebuild running -> resumes+1
+    S->>B: GET /v2/events?after_seq=checkpoint_seq guardado
+    B-->>S: 200 (continúa desde el punto de control)
+    end
+
+    rect rgb(255, 235, 235)
+    Note over S,B: Camino de error 2: event store no disponible
+    S->>B: GET /v2/events?after_seq=...
+    B--xS: error de conexión (reintentos con espera)
+    S->>DB: TX: status=failed, vaciar shadow (el índice vigente no cambia)
+    end
+
+    S->>B: GET /v2/events?after_seq=N+1
+    B-->>S: 200 {items: []}
+    S->>DB: TX: copiar a shadow entidades live con seq más nueva (N+1),<br/>shadow -> live, status=done, duración
+    Admin->>GW: GET /v2/admin/search/rebuild/{id}
+    GW-->>Admin: 200 {status: done, events_applied, duration_seconds}
+    Admin->>GW: GET /v2/admin/search/digest
+    GW-->>Admin: 200 {sha256 del índice ordenado}
