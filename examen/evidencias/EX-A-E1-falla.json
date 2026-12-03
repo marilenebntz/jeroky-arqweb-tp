@@ -1,0 +1,18 @@
+{
+  "escenario": "falla",
+  "fecha": "2026-12-03",
+  "vm": "jeroky-arqweb-vm",
+  "rebuild_id": "ca579e03-f38e-4b18-a308-0c062c675bab",
+  "estado": "done",
+  "eventos_aplicados": 115,
+  "eventos_omitidos": 0,
+  "reanudaciones": 1,
+  "duracion_segundos": 8.453,
+  "hash_antes": "4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2",
+  "hash_despues": "4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2",
+  "hash_igual": true,
+  "busqueda_editados_hoy": {
+    "antes": 15,
+    "despues": 15
+  }
+}

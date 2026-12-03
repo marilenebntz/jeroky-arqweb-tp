@@ -1,0 +1,74 @@
+
+arqweb@jeroky-arqweb-vm$ Preparar al menos 100 alumnos en Jeroky (API real del monolito)
+alumnos actuales: 100
+
+arqweb@jeroky-arqweb-vm$ Editar 5 alumnos hoy (2026-12-03): apellido "Editada Tres Diciembre"
+{"editados":[{"id":"d47a04f7-17d3-4db6-850d-875309153cde","nombre":"Valentina Editada Tres Diciembre"},{"id":"4379150b-215d-426f-85e6-f01a79106a46","nombre":"Camila Editada Tres Diciembre"},{"id":"73756cc5-1d1f-4389-8255-94f429c97594","nombre":"Luana Editada Tres Diciembre"},{"id":"e2164567-f12e-43ca-bb7f-d2f89b8aa160","nombre":"Abigail Editada Tres Diciembre"},{"id":"75de060e-05a4-416d-96d2-a91c131aff72","nombre":"Sofia Editada Tres Diciembre"}]}
+event store seq=105, índice aplicado hasta 105 (lag 0)
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/digest (antes)
+{"algorithm":"sha256","digest":"15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b","documents":100,"last_applied_seq":105,"index_valid":true,"rebuild_running":null}
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/search?q=Editada%20Tres%20Diciembre (antes)
+resultados: 5
+
+arqweb@jeroky-arqweb-vm$ docker compose rm -sf search && docker volume rm cna-arqui_search_data && docker compose up -d search
+ Container cna-arqui-search-1 Stopping 
+ Container cna-arqui-search-1 Stopped 
+Going to remove cna-arqui-search-1
+ Container cna-arqui-search-1 Removing 
+ Container cna-arqui-search-1 Removed 
+cna-arqui_search_data
+ Container cna-arqui-rabbitmq-1 Running 
+ Volume cna-arqui_search_data Creating 
+ Volume cna-arqui_search_data Creating 
+ Volume cna-arqui_search_data Created 
+ Volume cna-arqui_search_data Created 
+ Container cna-arqui-search-1 Creating 
+ Container cna-arqui-search-1 Created 
+ Container cna-arqui-rabbitmq-1 Waiting 
+ Container cna-arqui-rabbitmq-1 Healthy 
+ Container cna-arqui-search-1 Starting 
+ Container cna-arqui-search-1 Started 
+digest con el volumen nuevo: {"algorithm":"sha256","digest":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","documents":0,"last_applied_seq":0,"index_valid":false,"rebuild_running":null}
+
+arqweb@jeroky-arqweb-vm$ POST https://arqui.local/v2/admin/search/rebuild
+{"rebuild_id":"3b4f62ce-3572-4f70-bc74-580f8872f5ac","status":"running","status_url":"/v2/admin/search/rebuild/3b4f62ce-3572-4f70-bc74-580f8872f5ac"}
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/rebuild/3b4f62ce-3572-4f70-bc74-580f8872f5ac
+{"rebuild_id":"3b4f62ce-3572-4f70-bc74-580f8872f5ac","status":"done","requested_at":"2026-12-03T00:03:15.223Z","finished_at":"2026-12-03T00:03:15.275Z","checkpoint_seq":105,"events_applied":105,"events_skipped":0,"resumes":0,"duration_seconds":0.052,"error":null}
+tiempo de pared medido desde la terminal: 0.628 s
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/digest (después)
+{"algorithm":"sha256","digest":"15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b","documents":100,"last_applied_seq":105,"index_valid":true,"rebuild_running":null}
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/search?q=Editada%20Tres%20Diciembre (después)
+resultados: 5
+Camila Editada Tres Diciembre, Luana Editada Tres Diciembre, Sofia Editada Tres Diciembre, Valentina Editada Tres Diciembre, Abigail Editada Tres Diciembre
+
+arqweb@jeroky-arqweb-vm$ curl -s http://127.0.0.1:3103/metrics | grep -E 'search_index_lag_events|search_rebuild_duration_seconds_(sum|count)'
+search_index_lag_events 0
+search_rebuild_duration_seconds_sum{status="done"} 0.052
+search_rebuild_duration_seconds_count{status="done"} 1
+search_rebuild_duration_seconds_sum{status="failed"} 0
+search_rebuild_duration_seconds_count{status="failed"} 0
+{
+  "escenario": "medicion",
+  "fecha": "2026-12-03",
+  "vm": "jeroky-arqweb-vm",
+  "rebuild_id": "3b4f62ce-3572-4f70-bc74-580f8872f5ac",
+  "estado": "done",
+  "eventos_aplicados": 105,
+  "eventos_omitidos": 0,
+  "reanudaciones": 0,
+  "duracion_segundos": 0.052,
+  "hash_antes": "15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b",
+  "hash_despues": "15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b",
+  "hash_igual": true,
+  "busqueda_editados_hoy": {
+    "antes": 5,
+    "despues": 5
+  }
+}
+
+Hash antes:   15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b
+Hash después: 15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b  -> iguales: si

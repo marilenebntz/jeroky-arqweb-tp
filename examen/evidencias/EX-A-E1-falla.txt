@@ -1,0 +1,98 @@
+
+arqweb@jeroky-arqweb-vm$ Preparar al menos 100 alumnos en Jeroky (API real del monolito)
+alumnos actuales: 100
+
+arqweb@jeroky-arqweb-vm$ Editar 5 alumnos hoy (2026-12-03): apellido "Editada Tres Diciembre"
+{"editados":[{"id":"285b9069-4749-45c7-a0a5-b03793b52c7e","nombre":"Mateo Editada Tres Diciembre"},{"id":"6c4f1c5e-2ae2-4589-a547-ad71e10205f4","nombre":"Thiago Editada Tres Diciembre"},{"id":"725695e8-373c-4dde-9829-3c74b6843d8c","nombre":"Joaquin Editada Tres Diciembre"},{"id":"edc34a50-a929-43da-9bfe-73cd68d60499","nombre":"Lautaro Editada Tres Diciembre"},{"id":"9a233876-7ef1-4616-a6aa-770ca0bf39e0","nombre":"Santino Editada Tres Diciembre"}]}
+event store seq=115 estable, índice aplicado hasta 115 (lag 0)
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/digest (antes)
+{"algorithm":"sha256","digest":"4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2","documents":100,"last_applied_seq":115,"index_valid":true,"rebuild_running":null}
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/search?q=Editada%20Tres%20Diciembre (antes)
+resultados: 15
+
+arqweb@jeroky-arqweb-vm$ Reconstrucción lenta a propósito (páginas de 10, pausa 400 ms) para interrumpirla
+
+arqweb@jeroky-arqweb-vm$ docker compose rm -sf search && docker volume rm cna-arqui_search_data && docker compose up -d search
+ Container cna-arqui-search-1 Stopping 
+ Container cna-arqui-search-1 Stopped 
+Going to remove cna-arqui-search-1
+ Container cna-arqui-search-1 Removing 
+ Container cna-arqui-search-1 Removed 
+cna-arqui_search_data
+ Container cna-arqui-rabbitmq-1 Running 
+ Volume cna-arqui_search_data Creating 
+ Volume cna-arqui_search_data Creating 
+ Volume cna-arqui_search_data Created 
+ Volume cna-arqui_search_data Created 
+ Container cna-arqui-search-1 Creating 
+ Container cna-arqui-search-1 Created 
+ Container cna-arqui-rabbitmq-1 Waiting 
+ Container cna-arqui-rabbitmq-1 Healthy 
+ Container cna-arqui-search-1 Starting 
+ Container cna-arqui-search-1 Started 
+digest con el volumen nuevo: {"algorithm":"sha256","digest":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","documents":0,"last_applied_seq":0,"index_valid":false,"rebuild_running":null}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","status":"running","status_url":"/v2/admin/search/rebuild/ca579e03-f38e-4b18-a308-0c062c675bab"}
+arqweb@jeroky-arqweb-vm$ docker kill -s SIGKILL cna-arqui-search-1 && docker start cna-arqui-search-1   # a mitad de la reconstrucción (checkpoint_seq=30)
+cna-arqui-search-1
+cna-arqui-search-1
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/rebuild/ca579e03-f38e-4b18-a308-0c062c675bab
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","status":"done","requested_at":"2026-12-03T00:13:02.002Z","finished_at":"2026-12-03T00:13:10.455Z","checkpoint_seq":115,"events_applied":115,"events_skipped":0,"resumes":1,"duration_seconds":8.453,"error":null}
+
+arqweb@jeroky-arqweb-vm$ Respuestas de /v2/search durante la prueba (código y total)
+      1 200 total=15
+     27 503
+
+arqweb@jeroky-arqweb-vm$ Logs de search-svc de la reconstrucción (cada línea con rebuild_id)
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","checkpoint_seq":80,"events_applied":80,"store_last_seq":115,"timestamp":"2026-12-03T00:13:08.417Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_progress"}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","checkpoint_seq":90,"events_applied":90,"store_last_seq":115,"timestamp":"2026-12-03T00:13:08.824Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_progress"}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","checkpoint_seq":100,"events_applied":100,"store_last_seq":115,"timestamp":"2026-12-03T00:13:09.231Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_progress"}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","checkpoint_seq":110,"events_applied":110,"store_last_seq":115,"timestamp":"2026-12-03T00:13:09.644Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_progress"}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","checkpoint_seq":115,"events_applied":115,"store_last_seq":115,"timestamp":"2026-12-03T00:13:10.052Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_progress"}
+{"rebuild_id":"ca579e03-f38e-4b18-a308-0c062c675bab","events_applied":115,"events_skipped":0,"checkpoint_seq":115,"duration_seconds":8.453,"resumes":1,"timestamp":"2026-12-03T00:13:10.458Z","level":"info","service":"search-svc","request_id":null,"message":"rebuild_done"}
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/admin/search/digest (después)
+{"algorithm":"sha256","digest":"4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2","documents":100,"last_applied_seq":115,"index_valid":true,"rebuild_running":null}
+
+arqweb@jeroky-arqweb-vm$ GET https://arqui.local/v2/search?q=Editada%20Tres%20Diciembre (después)
+resultados: 15
+Aitana Editada Tres Diciembre, Belen Editada Tres Diciembre, Mateo Editada Tres Diciembre, Camila Editada Tres Diciembre, Renata Editada Tres Diciembre, Thiago Editada Tres Diciembre, Joaquin Editada Tres Diciembre, Luana Editada Tres Diciembre, Sofia Editada Tres Diciembre, Santino Editada Tres Diciembre, Milagros Editada Tres Diciembre, Fiorella Editada Tres Diciembre, Valentina Editada Tres Diciembre, Abigail Editada Tres Diciembre, Lautaro Editada Tres Diciembre
+
+arqweb@jeroky-arqweb-vm$ curl -s http://127.0.0.1:3103/metrics | grep -E 'search_index_lag_events|search_rebuild_duration_seconds_(sum|count)'
+search_index_lag_events 0
+search_rebuild_duration_seconds_sum{status="done"} 8.453
+search_rebuild_duration_seconds_count{status="done"} 1
+search_rebuild_duration_seconds_sum{status="failed"} 0
+search_rebuild_duration_seconds_count{status="failed"} 0
+{
+  "escenario": "falla",
+  "fecha": "2026-12-03",
+  "vm": "jeroky-arqweb-vm",
+  "rebuild_id": "ca579e03-f38e-4b18-a308-0c062c675bab",
+  "estado": "done",
+  "eventos_aplicados": 115,
+  "eventos_omitidos": 0,
+  "reanudaciones": 1,
+  "duracion_segundos": 8.453,
+  "hash_antes": "4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2",
+  "hash_despues": "4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2",
+  "hash_igual": true,
+  "busqueda_editados_hoy": {
+    "antes": 15,
+    "despues": 15
+  }
+}
+
+Hash antes:   4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2
+Hash después: 4a778b2e6897a2bb29ed9c449c27566c41290f9869e4e99d1a21c255c615d5d2  -> iguales: si
+
+arqweb@jeroky-arqweb-vm$ Volver a la configuración normal de search-svc
+ Container cna-arqui-rabbitmq-1 Running 
+ Container cna-arqui-search-1 Recreate 
+ Container cna-arqui-search-1 Recreated 
+ Container cna-arqui-rabbitmq-1 Waiting 
+ Container cna-arqui-rabbitmq-1 Healthy 
+ Container cna-arqui-search-1 Starting 
+ Container cna-arqui-search-1 Started 

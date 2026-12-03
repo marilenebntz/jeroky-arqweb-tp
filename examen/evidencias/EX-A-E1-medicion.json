@@ -1,0 +1,18 @@
+{
+  "escenario": "medicion",
+  "fecha": "2026-12-03",
+  "vm": "jeroky-arqweb-vm",
+  "rebuild_id": "3b4f62ce-3572-4f70-bc74-580f8872f5ac",
+  "estado": "done",
+  "eventos_aplicados": 105,
+  "eventos_omitidos": 0,
+  "reanudaciones": 0,
+  "duracion_segundos": 0.052,
+  "hash_antes": "15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b",
+  "hash_despues": "15f7c541174f94b4f1e15300ac4613db94cffa297d38fc7b330345490ec9331b",
+  "hash_igual": true,
+  "busqueda_editados_hoy": {
+    "antes": 5,
+    "despues": 5
+  }
+}
